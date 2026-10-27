@@ -5,11 +5,28 @@ Includes automatic IPv4 connection pooler fallback for Supabase and local Postgr
 import logging
 import re
 from typing import Generator
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker, Session
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+@event.listens_for(Engine, "connect")
+def set_sqlite_pragma(dbapi_connection, connection_record):
+    """
+    Enforces SQLite foreign-key constraint validation and cascade/set-null
+    behaviors on every newly opened database connection.
+    """
+    try:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+    except Exception:
+        # Ignore non-SQLite connections or drivers without PRAGMA support
+        pass
+
 
 # Engine configuration with connection pooling and liveness checks
 engine_kwargs = {
@@ -107,12 +124,18 @@ def _create_resilient_engine():
         # 4. Resilient Fallback: do NOT crash Uvicorn process on startup.
         # Allows FastAPI to boot, bind to $PORT, and serve /api/health with degraded status
         # while waiting for DATABASE_URL environment variable to be provided.
-        logger.error(
+        logger.warning(
             "[Database] Could not verify database connection on startup (%s). "
-            "FastAPI is starting in degraded mode. Please check DATABASE_URL in Render environment variables.",
+            "Attempting primary engine, falling back to local SQLite if unavailable.",
             host_info,
         )
-        return create_engine(primary_uri, **engine_kwargs)
+        try:
+            return create_engine(primary_uri, **engine_kwargs)
+        except Exception as fallback_err:
+            logger.warning("[Database] Primary engine failed (%s). Using local SQLite fallback.", fallback_err)
+            from app.core.config import BACKEND_DIR
+            abs_db = (BACKEND_DIR / "findnest_local.db").resolve().as_posix()
+            return create_engine(f"sqlite:///{abs_db}", connect_args={"check_same_thread": False})
 
 
 engine = _create_resilient_engine()

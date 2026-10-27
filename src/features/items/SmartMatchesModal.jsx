@@ -138,7 +138,7 @@ export function SmartMatchesModal({
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-aurora-card text-aurora-accent border border-aurora-border">
                   <Sparkles className="w-3 h-3 text-aurora-accent" />
-                  Gemini Multimodal Engine
+                  Multimodal Matching Engine
                 </span>
                 <span className="text-xs text-aurora-muted font-medium">
                   5-Factor Hybrid AI Matching
@@ -231,7 +231,7 @@ export function SmartMatchesModal({
                 Computing 5-Factor Hybrid AI Matches...
               </p>
               <p className="text-xs text-aurora-muted">
-                Analyzing multimodal Gemini embeddings, geo coordinates, and metadata
+                Analyzing multimodal embeddings, geo coordinates, and metadata
               </p>
             </div>
 

@@ -36,6 +36,14 @@ from app.schemas.notification import (
     UnreadCountResponse,
     MarkAllReadResponse,
 )
+from app.schemas.caption import (
+    CaptionRequest,
+    CaptionResponse,
+    CaptionStatusResponse,
+    CropBox,
+    DetectedCandidate,
+    LocalizationResponse,
+)
 
 __all__ = [
     "HealthResponse",
@@ -66,4 +74,10 @@ __all__ = [
     "PaginatedNotificationsResponse",
     "UnreadCountResponse",
     "MarkAllReadResponse",
+    "CaptionRequest",
+    "CaptionResponse",
+    "CaptionStatusResponse",
+    "CropBox",
+    "DetectedCandidate",
+    "LocalizationResponse",
 ]

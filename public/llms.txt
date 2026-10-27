@@ -1,0 +1,91 @@
+# FindNest - AI-Powered Lost & Found Platform
+
+> Temporary Public Testing Endpoint for Autonomous AI Agents and External Testers.
+
+## Base URLs
+- **Web App**: https://hay-headquarters-products-beneficial.trycloudflare.com
+- **OpenAPI Schema (JSON)**: https://hay-headquarters-products-beneficial.trycloudflare.com/openapi.json
+- **Swagger Documentation**: https://hay-headquarters-products-beneficial.trycloudflare.com/docs
+- **ReDoc Documentation**: https://hay-headquarters-products-beneficial.trycloudflare.com/redoc
+
+## Architecture Overview
+FindNest connects people who have lost items with individuals who found them using local AI transformers:
+- **Vision Model**: Fine-tuned Microsoft Florence-2 (`lost_found_florence2`) for object detection, color/brand recognition, and dense captioning.
+- **Text Embedding Model**: `BAAI/bge-small-en-v1.5` (384-dimensional dense text vectors).
+- **Vision Embedding Model**: `openai/clip-vit-base-patch32` (512-dimensional visual and cross-modal projection vectors).
+- **Matching Engine**: 5-factor hybrid scoring (Embedding 50%, Category 20%, Location 15%, Brand/Color 10%, Temporal 5%).
+
+## Quickstart for AI Testers
+
+### 1. Health Check
+`GET /api/v1/health`
+Returns system status and application version.
+
+### 2. Register a Test User
+`POST /api/v1/auth/register`
+Payload:
+```json
+{
+  "email": "ai_tester_<id>@example.com",
+  "full_name": "AI Test Agent",
+  "password": "Password123!"
+}
+```
+
+### 3. Login to Obtain Bearer Token
+`POST /api/v1/auth/login`
+Payload:
+```json
+{
+  "email": "ai_tester_<id>@example.com",
+  "password": "Password123!"
+}
+```
+Response returns `access_token`. Include in subsequent headers:
+`Authorization: Bearer <token>`
+
+### 4. Create a Lost Item Report
+`POST /api/v1/lost-items`
+Headers: `Authorization: Bearer <token>`
+Payload:
+```json
+{
+  "title": "Black Bose Noise-Cancelling Headphones",
+  "category": "electronics",
+  "description": "Black over-ear headphones left in study hall.",
+  "location": "Campus Central Library Floor 2",
+  "date_lost": "2026-10-25T12:00:00Z",
+  "contact_name": "AI Tester",
+  "contact_email": "ai_tester@example.com"
+}
+```
+
+### 5. Create a Found Item Report
+`POST /api/v1/found-items`
+Headers: `Authorization: Bearer <token>`
+Payload:
+```json
+{
+  "title": "Bose Headphones in Black Case",
+  "category": "electronics",
+  "description": "Found on a table near the elevators.",
+  "location": "Campus Central Library Front Desk",
+  "date_found": "2026-10-25T12:30:00Z",
+  "contact_name": "AI Finder",
+  "contact_email": "ai_finder@example.com"
+}
+```
+
+### 6. Query AI Smart Matches
+`GET /api/v1/lost-items/{id}/matches`
+Returns matched opposite items ranked by 5-factor similarity with detailed score breakdowns.
+
+### 7. Florence-2 Image Captioning
+`POST /api/v1/caption/generate`
+Form-data: `file: <binary image>`, `title: "Item Hint"`
+Returns object-centric description and detected visual attributes (color, brand).
+
+## Safety & Testing Safeguards
+- **Email Delivery**: Mocked console logging (`EMAIL_PROVIDER=console`). No real emails are dispatched.
+- **Inference Hardware**: Models execute on local CPU. First request may take 2-4 seconds for model loading.
+- **File Uploads**: Limited to JPEG/PNG/WebP under 5 MB.

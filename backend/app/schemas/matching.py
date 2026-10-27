@@ -20,7 +20,23 @@ class ScoreBreakdown(BaseModel):
     """Component score breakdown for explainable AI ranking."""
     embedding_similarity: Optional[float] = Field(
         default=None,
-        description="Cosine similarity between 768-dim Gemini embeddings (0.0 to 1.0), or None in fallback"
+        description="Combined similarity across BGE and CLIP embedding spaces (0.0 to 1.0), or None in fallback"
+    )
+    text_similarity: Optional[float] = Field(
+        default=None,
+        description="Cosine similarity in 384-dim BGE text embedding space (0.0 to 1.0), or None"
+    )
+    image_similarity: Optional[float] = Field(
+        default=None,
+        description="Cosine similarity in 512-dim CLIP visual embedding space (0.0 to 1.0), or None"
+    )
+    cross_modal_similarity: Optional[float] = Field(
+        default=None,
+        description="Cross-modal cosine similarity in 512-dim CLIP text-image joint space (0.0 to 1.0), or None"
+    )
+    embedding_modality: Optional[str] = Field(
+        default=None,
+        description="Modality used for embedding similarity ('multimodal_bge_clip', 'cross_modal_clip', 'text_bge', 'image_clip', or 'fallback')"
     )
     category_score: float = Field(..., description="Category compatibility score (0.0 to 1.0)")
     location_score: float = Field(..., description="Geographic distance / location string score (0.0 to 1.0)")

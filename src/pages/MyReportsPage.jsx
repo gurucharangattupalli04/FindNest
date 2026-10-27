@@ -154,7 +154,7 @@ export function MyReportsPage({ onNavigate, onOpenReportLost, onOpenReportFound,
               onOpenReportFound={onOpenReportFound}
               mode="live"
               title="Live Community Discovery Compass"
-              subtitle="Analyze your active reports against all community listings with the 5-factor hybrid Gemini engine"
+              subtitle="Analyze your active reports against all community listings with the 5-factor hybrid AI matching engine"
             />
           </div>
 

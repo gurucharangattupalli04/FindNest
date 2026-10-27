@@ -205,7 +205,7 @@ export function ScanTerminal({
           )}
           <span className="text-[11px] font-medium text-aurora-muted bg-aurora-chip px-2.5 py-0.5 rounded-full border border-aurora-border flex items-center gap-1">
             <Sparkles className="w-3 h-3 text-aurora-accent" />
-            <span>Gemini Multimodal</span>
+            <span>Multimodal Engine</span>
           </span>
         </div>
       </div>
@@ -552,7 +552,7 @@ export function ScanTerminal({
                   Evaluating Community Reports
                 </h4>
                 <p className="text-xs text-aurora-muted max-w-sm mx-auto">
-                  Comparing multimodal Gemini embeddings, category rules, and location proximity...
+                  Comparing multimodal local embeddings, category rules, and location proximity...
                 </p>
               </div>
             )}
@@ -612,7 +612,7 @@ export function ScanTerminal({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
                   <div className="p-2.5 rounded-xl bg-aurora-chip border border-aurora-border">
                     <span className="text-[10px] text-aurora-muted uppercase font-medium block">Vectors</span>
-                    <span className="text-xs font-bold text-aurora-text">768-Dim</span>
+                    <span className="text-xs font-bold text-aurora-text">Local AI</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-aurora-chip border border-aurora-border">
                     <span className="text-[10px] text-aurora-muted uppercase font-medium block">Cutoff</span>

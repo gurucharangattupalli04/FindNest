@@ -273,4 +273,33 @@ export const itemsApi = {
     const isLost = type === 'LOST' || type === 'lost';
     return isLost ? this.getLostItemMatches(id, limit) : this.getFoundItemMatches(id, limit);
   },
+
+  // -------------------------------------------------------------
+  // Authorized Contact Retrieval Endpoints
+  // -------------------------------------------------------------
+  async getLostItemContact(id, token) {
+    const res = await fetch(`${LOST_API}/${id}/contact`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(formatErrorMessage(data, `Failed to fetch contact details for lost item #${id}`));
+    }
+    return data;
+  },
+
+  async getFoundItemContact(id, token) {
+    const res = await fetch(`${FOUND_API}/${id}/contact`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(formatErrorMessage(data, `Failed to fetch contact details for found item #${id}`));
+    }
+    return data;
+  },
 };

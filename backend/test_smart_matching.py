@@ -26,10 +26,10 @@ from app.services.matching_service import matching_service, MatchingService
 
 client = TestClient(app)
 
-MOCK_VEC_A = [1.0] * 768
-MOCK_VEC_A_NORM = [1.0 / (768.0 ** 0.5)] * 768
-MOCK_VEC_SIMILAR = [1.0 if i % 2 == 0 else 0.8 for i in range(768)]
-MOCK_VEC_DIFFERENT = [1.0 if i < 384 else -1.0 for i in range(768)]
+MOCK_VEC_A = [1.0] * 384
+MOCK_VEC_A_NORM = [1.0 / (384.0 ** 0.5)] * 384
+MOCK_VEC_SIMILAR = [1.0 if i % 2 == 0 else 0.8 for i in range(384)]
+MOCK_VEC_DIFFERENT = [1.0 if i < 192 else -1.0 for i in range(384)]
 
 
 def setup_test_user(db):

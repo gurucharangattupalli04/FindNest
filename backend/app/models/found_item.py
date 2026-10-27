@@ -70,7 +70,8 @@ class FoundItem(Base):
 
     # AI Matching & Embedding Metadata Scalability (ready for future image/text vector matching)
     ai_metadata: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
-    embedding: Mapped[Optional[List[float]]] = mapped_column(ARRAY(Float), nullable=True)
+    embedding: Mapped[Optional[List[float]]] = mapped_column(ARRAY(Float).with_variant(JSON, "sqlite"), nullable=True)
+
 
     # User Reference (Foreign Key)
     user_id: Mapped[Optional[int]] = mapped_column(

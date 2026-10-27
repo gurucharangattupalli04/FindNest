@@ -32,6 +32,32 @@ backend/pgsql/
 pgdata/
 pgsql/
 
+# Local SQLite Databases & Backups
+*.db
+*.db.*
+*.sqlite3
+backend/*.db
+backend/*.db.*
+backend/findnest_local*
+backend/backups/
+
+# Pretrained Weights & Large Model Checkpoints (> 100MB)
+lost_found_florence2/
+lost_found_blip/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+
+# Temporary Test Artifacts & Scratch Scripts
+backend/scratch/
+scratch/
+backend/*_test.png
+backend/create_verified_backup.py
+backend/dry_run_migration.py
+backend/inspect_db_data.py
+
 # Local Uploaded User Content
 backend/static/uploads/*
 !backend/static/uploads/.gitkeep

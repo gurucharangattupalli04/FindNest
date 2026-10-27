@@ -25,7 +25,7 @@ from app.models.user import User
 
 client = TestClient(app)
 
-MOCK_EMB = [0.05] * 768
+MOCK_EMB = [0.05] * 384
 
 
 def create_user(db):
@@ -184,7 +184,7 @@ def run_ui_contract_tests():
         # -------------------------------------------------------------
         print("\n[Test 6/10] Verifying Strict Exclusion of Raw Embeddings...")
         assert "embedding" not in m_item, "SECURITY FAILURE: Raw embedding leaked in matched_item!"
-        print("  PASS: Matched item completely excludes raw 768-dim embedding.")
+        print("  PASS: Matched item completely excludes raw embedding vectors.")
 
         # -------------------------------------------------------------
         # Test 7: Limit Parameter

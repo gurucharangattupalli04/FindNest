@@ -1,7 +1,11 @@
 import json
+import os
+from pathlib import Path
 from typing import List, Optional, Union
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 
 
 class Settings(BaseSettings):
@@ -57,13 +61,23 @@ class Settings(BaseSettings):
     FIREBASE_CREDENTIALS_PATH: Optional[str] = None
     FIREBASE_STORAGE_BUCKET: Optional[str] = None
     MAX_UPLOAD_SIZE_MB: int = 5
-    UPLOAD_DIR: str = "static/uploads"
+    UPLOAD_DIR: str = str((BACKEND_DIR / "static" / "uploads").resolve().as_posix())
     SERVER_HOST: str = "http://127.0.0.1:8000"
 
-    # Gemini AI & Embedding Settings (Step 7)
+    # Object Detection & Localization Settings
+    OBJECT_DETECTION_ENABLED: bool = True
+    OBJECT_DETECTION_CONFIDENCE_THRESHOLD: float = 0.50
+    OBJECT_DETECTION_PADDING_RATIO: float = 0.12
+
+    # Local Pretrained Transformer Embedding Settings
+    TEXT_EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
+    IMAGE_EMBEDDING_MODEL: str = "openai/clip-vit-base-patch32"
+    TEXT_EMBEDDING_DIMENSIONS: int = 384
+    IMAGE_EMBEDDING_DIMENSIONS: int = 512
+    EMBEDDING_DEVICE: str = "cpu"
+
+    # Retained for environment variable compatibility (unused by local embedding pipeline)
     GEMINI_API_KEY: Optional[str] = None
-    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-2"
-    EMBEDDING_DIMENSIONS: int = 768
 
     # Smart Match Notification & Email Settings (Step 10)
     NOTIFICATION_MATCH_THRESHOLD: float = 75.0  # Only notify on high confidence matches (>= 75%)
@@ -83,11 +97,16 @@ class Settings(BaseSettings):
         """
         Returns the SQLAlchemy connection URI.
         Normalizes postgres:// -> postgresql:// for SQLAlchemy 2.0 compatibility.
+        Resolves relative SQLite URIs unambiguously to BACKEND_DIR.
         """
         if self.DATABASE_URL:
             url = self.DATABASE_URL
             if url.startswith("postgres://"):
                 url = url.replace("postgres://", "postgresql://", 1)
+            if url.startswith("sqlite:///./") or url.startswith("sqlite:////"):
+                rel_filename = url.split("sqlite:///", 1)[1].lstrip("./").lstrip("/")
+                abs_db_path = (BACKEND_DIR / rel_filename).resolve().as_posix()
+                return f"sqlite:///{abs_db_path}"
             return url
         
         return (
@@ -96,7 +115,7 @@ class Settings(BaseSettings):
         )
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=[str(BACKEND_DIR / ".env"), ".env"],
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore"

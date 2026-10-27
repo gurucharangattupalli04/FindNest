@@ -190,7 +190,7 @@ export function HomePage({
               onOpenReportFound={() => navigate('/report-found')}
               mode="demo"
               title="Live AI Community Discovery Compass"
-              subtitle="Experience our real multimodal Gemini 5-factor scoring engine scanning community listings in real time"
+              subtitle="Experience our multimodal local transformer 5-factor scoring engine scanning community listings in real time"
             />
           </div>
         </Container>

@@ -67,3 +67,19 @@ class PaginatedLostItemsResponse(BaseModel):
     page: int
     limit: int
     pages: int
+
+
+class ItemContactResponse(BaseModel):
+    """
+    Authorized contact details payload.
+    Returned only to authenticated users requesting contact information
+    for legitimate verification, returns, or claims.
+    """
+    item_id: int
+    item_title: str
+    item_type: str = "lost"
+    contact_name: Optional[str] = None
+    contact_phone: Optional[str] = None
+    contact_email: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)

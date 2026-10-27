@@ -89,7 +89,7 @@ export function HowItWorksPage() {
             <ul className="space-y-2 text-xs text-aurora-text pt-2 border-t border-aurora-border">
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-aurora-success shrink-0" />
-                <span>768-dimensional multimodal vectors</span>
+                <span>Pretrained local transformer embeddings</span>
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-aurora-success shrink-0" />
@@ -151,7 +151,7 @@ export function HowItWorksPage() {
               <span className="text-2xl font-black text-aurora-accent">50%</span>
               <h4 className="text-sm font-bold text-aurora-text">Multimodal Embedding</h4>
               <p className="text-xs text-aurora-muted">
-                Analyzes semantic meaning and photos via high-dimension Gemini vector cosine similarity.
+                Analyzes semantic meaning and photos via local BGE text and CLIP visual cosine similarity.
               </p>
             </div>
 

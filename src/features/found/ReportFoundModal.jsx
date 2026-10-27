@@ -4,6 +4,7 @@ import { Modal } from '../../components/common/Modal';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { ImageUploader } from '../../components/common/ImageUploader';
+import { ItemDescriptionField } from '../../components/common/ItemDescriptionField';
 import { uploadService } from '../../services/uploadService';
 import { useAuth } from '../../context/AuthContext';
 import { CATEGORIES } from '../../services/mockItems';
@@ -27,9 +28,34 @@ export function ReportFoundModal({ isOpen, onClose, onSubmit, editingItem = null
   });
 
   const [imageFile, setImageFile] = useState(null);
+  const [additionalPhotos, setAdditionalPhotos] = useState({ photo2: null, photo3: null });
+  const [aiAttributes, setAiAttributes] = useState(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [aiCaptionInfo, setAiCaptionInfo] = useState(null);
+  const [cropBox, setCropBox] = useState(null);
+
+  const handleCaptionGenerated = (captionData) => {
+    if (!captionData) return;
+    setAiCaptionInfo(captionData);
+    if (captionData.attributes) {
+      setAiAttributes(captionData.attributes);
+    }
+    setFormData((prev) => ({
+      ...prev,
+      description: captionData.description || captionData.caption || prev.description,
+      title: (!prev.title || prev.title.trim() === '') && captionData.suggested_title
+        ? captionData.suggested_title
+        : prev.title,
+      color: (!prev.color || prev.color.trim() === '') && (captionData.suggested_color || captionData.primary_color)
+        ? (captionData.suggested_color || captionData.primary_color)
+        : prev.color,
+      category: (!prev.category || prev.category === 'wallets') && captionData.suggested_category && captionData.suggested_category !== 'other'
+        ? captionData.suggested_category
+        : prev.category,
+    }));
+  };
 
   useEffect(() => {
     setImageFile(null);
@@ -88,13 +114,26 @@ export function ReportFoundModal({ isOpen, onClose, onSubmit, editingItem = null
       return;
     }
 
-    // Upload image to Firebase / storage if a new file was chosen
+    // Upload primary and additional images if chosen
     let finalImageUrl = formData.imageUrl.trim() || null;
-    if (imageFile) {
+    let brandImageUrl = null;
+    let damageImageUrl = null;
+
+    if (imageFile || additionalPhotos.photo2 || additionalPhotos.photo3) {
       setUploadingImage(true);
       try {
-        const uploadResult = await uploadService.uploadImage(imageFile, token);
-        finalImageUrl = uploadResult.image_url;
+        if (imageFile) {
+          const uploadResult = await uploadService.uploadImage(imageFile, token);
+          finalImageUrl = uploadResult.image_url;
+        }
+        if (additionalPhotos.photo2) {
+          const p2Res = await uploadService.uploadImage(additionalPhotos.photo2, token);
+          brandImageUrl = p2Res.image_url;
+        }
+        if (additionalPhotos.photo3) {
+          const p3Res = await uploadService.uploadImage(additionalPhotos.photo3, token);
+          damageImageUrl = p3Res.image_url;
+        }
       } catch (err) {
         setFormError(`Image upload failed: ${err.message}`);
         setUploadingImage(false);
@@ -105,6 +144,13 @@ export function ReportFoundModal({ isOpen, onClose, onSubmit, editingItem = null
     } else if (formData.imageUrl === '') {
       finalImageUrl = null;
     }
+
+    const additionalImages = [brandImageUrl, damageImageUrl].filter(Boolean);
+    const aiMetadata = aiAttributes ? {
+      ...aiAttributes,
+      additional_images: additionalImages,
+      photos_analyzed: (finalImageUrl ? 1 : 0) + additionalImages.length || 1,
+    } : null;
 
     const payload = {
       title: formData.title.trim(),
@@ -121,6 +167,7 @@ export function ReportFoundModal({ isOpen, onClose, onSubmit, editingItem = null
       image_url: finalImageUrl,
       status: 'active',
       is_featured: false,
+      ai_metadata: aiMetadata || undefined,
     };
 
     setSubmitting(true);
@@ -301,25 +348,31 @@ export function ReportFoundModal({ isOpen, onClose, onSubmit, editingItem = null
               }
             }}
             existingImageUrl={formData.imageUrl || null}
+            itemTitle={formData.title}
             uploading={uploadingImage}
+            onAdditionalPhotosSelected={(photos) => setAdditionalPhotos(photos)}
+            onAttributesGenerated={(attrs) => setAiAttributes(attrs)}
+            onCropChange={(crop) => setCropBox(crop)}
+            autoGenerateCaption={false}
           />
 
-          <div>
-            <label className="text-xs font-semibold text-aurora-text tracking-wide uppercase block mb-1.5">
-              Description / Instructions to Claim <span className="text-aurora-success">*</span>
-            </label>
-            <textarea
-              rows="3"
-              placeholder="Discovered near the ticket machines. Contains a metro transit pass. Owner must verify student ID..."
-              value={formData.description}
-              onChange={(e) => {
-                setFormData({ ...formData, description: e.target.value });
-                setFormError('');
-              }}
-              required
-              className="w-full bg-aurora-card border border-aurora-border rounded-2xl p-3 text-sm text-aurora-text placeholder:text-aurora-muted/60 focus:outline-none focus:border-aurora-accent focus:ring-2 focus:ring-aurora-accent/20"
-            />
-          </div>
+          <ItemDescriptionField
+            id="found-modal-description"
+            label="Description / Instructions to Claim"
+            value={formData.description}
+            onChange={(val) => {
+              setFormData((prev) => ({ ...prev, description: val }));
+              setFormError('');
+            }}
+            imageFile={imageFile}
+            imageUrl={formData.imageUrl}
+            cropBox={cropBox}
+            itemTitle={formData.title}
+            onMetadataGenerated={handleCaptionGenerated}
+            required
+            rows={3}
+            placeholder="Discovered near the ticket machines. Contains a metro transit pass. Owner must verify student ID..."
+          />
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-aurora-border">
             <Button variant="outline" onClick={onClose} disabled={submitting || uploadingImage}>

@@ -129,7 +129,7 @@ export function CommunityStatsPage() {
               <span className="text-xs font-bold text-aurora-accent uppercase">Q2 2026</span>
               <h4 className="text-base font-bold text-aurora-text">Multimodal AI Engine</h4>
               <p className="text-xs text-aurora-muted">
-                Integrated Gemini 768-dim embeddings and 5-factor hybrid ranking, improving recovery precision by 3.8x.
+                Integrated multimodal local transformer embeddings and 5-factor hybrid ranking, improving recovery precision by 3.8x.
               </p>
             </div>
 

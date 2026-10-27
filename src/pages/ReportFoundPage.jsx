@@ -5,6 +5,7 @@ import { Container } from '../components/layout/Container';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { ImageUploader } from '../components/common/ImageUploader';
+import { ItemDescriptionField } from '../components/common/ItemDescriptionField';
 import { uploadService } from '../services/uploadService';
 import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
@@ -36,9 +37,35 @@ export function ReportFoundPage() {
   });
 
   const [imageFile, setImageFile] = useState(null);
+  const [additionalPhotos, setAdditionalPhotos] = useState({ photo2: null, photo3: null });
+  const [aiAttributes, setAiAttributes] = useState(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [aiCaptionInfo, setAiCaptionInfo] = useState(null);
+  const [cropBox, setCropBox] = useState(null);
+
+  const handleCaptionGenerated = (captionData) => {
+    if (!captionData) return;
+    setAiCaptionInfo(captionData);
+    if (captionData.attributes) {
+      setAiAttributes(captionData.attributes);
+    }
+    setFormData((prev) => ({
+      ...prev,
+      description: captionData.description || captionData.caption || prev.description,
+      title: (!prev.title || prev.title.trim() === '') && captionData.suggested_title
+        ? captionData.suggested_title
+        : prev.title,
+      color: (!prev.color || prev.color.trim() === '') && (captionData.suggested_color || captionData.primary_color)
+        ? (captionData.suggested_color || captionData.primary_color)
+        : prev.color,
+      category: (!prev.category || prev.category === 'wallets') && captionData.suggested_category && captionData.suggested_category !== 'other'
+        ? captionData.suggested_category
+        : prev.category,
+    }));
+    showToast('✨ AI Smart Caption applied to your report!');
+  };
 
   // Update contact details when user loads
   useEffect(() => {
@@ -69,13 +96,26 @@ export function ReportFoundPage() {
       return;
     }
 
-    // Upload image if a new file was chosen
+    // Upload primary image if a new file was chosen
     let finalImageUrl = formData.imageUrl.trim() || null;
-    if (imageFile) {
+    let brandImageUrl = null;
+    let damageImageUrl = null;
+
+    if (imageFile || additionalPhotos.photo2 || additionalPhotos.photo3) {
       setUploadingImage(true);
       try {
-        const uploadResult = await uploadService.uploadImage(imageFile, token);
-        finalImageUrl = uploadResult.image_url;
+        if (imageFile) {
+          const uploadResult = await uploadService.uploadImage(imageFile, token);
+          finalImageUrl = uploadResult.image_url;
+        }
+        if (additionalPhotos.photo2) {
+          const p2Res = await uploadService.uploadImage(additionalPhotos.photo2, token);
+          brandImageUrl = p2Res.image_url;
+        }
+        if (additionalPhotos.photo3) {
+          const p3Res = await uploadService.uploadImage(additionalPhotos.photo3, token);
+          damageImageUrl = p3Res.image_url;
+        }
       } catch (err) {
         setFormError(`Image upload failed: ${err.message}`);
         setUploadingImage(false);
@@ -86,6 +126,13 @@ export function ReportFoundPage() {
     } else if (formData.imageUrl === '') {
       finalImageUrl = null;
     }
+
+    const additionalImages = [brandImageUrl, damageImageUrl].filter(Boolean);
+    const aiMetadata = aiAttributes ? {
+      ...aiAttributes,
+      additional_images: additionalImages,
+      photos_analyzed: (finalImageUrl ? 1 : 0) + additionalImages.length || 1,
+    } : null;
 
     const payload = {
       title: formData.title.trim(),
@@ -102,6 +149,7 @@ export function ReportFoundPage() {
       image_url: finalImageUrl,
       status: 'active',
       is_featured: false,
+      ai_metadata: aiMetadata || undefined,
     };
 
     setSubmitting(true);
@@ -286,30 +334,39 @@ export function ReportFoundPage() {
                   </div>
                 </div>
 
-                {/* Description */}
+                {/* Photo Upload with Florence-2 Vision Transformer */}
                 <div>
-                  <label className="block text-xs font-bold text-aurora-text uppercase tracking-wider mb-1.5">
-                    Description <span className="text-aurora-error">*</span>
-                  </label>
-                  <textarea
-                    rows={4}
-                    placeholder="Provide details about the item's condition or where you left it. Avoid giving away hidden secrets (like wallet contents) so the owner can prove ownership..."
-                    value={formData.description}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    required
-                    className="w-full bg-aurora-card border border-aurora-border rounded-xl px-3.5 py-2.5 text-xs text-aurora-text font-normal focus:outline-none focus:border-aurora-accent focus:ring-2 focus:ring-aurora-accent/20 transition-all resize-none"
-                  />
-                </div>
-
-                {/* Photo Upload */}
-                <div>
-                  <label className="block text-xs font-bold text-aurora-text uppercase tracking-wider mb-1.5">
-                    Photo of Found Item
-                  </label>
                   <ImageUploader
                     selectedFile={imageFile}
                     onFileSelected={(file) => setImageFile(file)}
                     existingImageUrl={formData.imageUrl}
+                    itemTitle={formData.title}
+                    onAdditionalPhotosSelected={(photos) => setAdditionalPhotos(photos)}
+                    onAttributesGenerated={(attrs) => setAiAttributes(attrs)}
+                    onCropChange={(crop) => setCropBox(crop)}
+                    autoGenerateCaption={false}
+                  />
+                </div>
+
+                {/* Description with Optional Florence-2 AI Generation */}
+                <div>
+                  <ItemDescriptionField
+                    id="found-item-description"
+                    label="Description"
+                    value={formData.description}
+                    onChange={(val) => {
+                      setFormData((prev) => ({ ...prev, description: val }));
+                      setFormError('');
+                    }}
+                    imageFile={imageFile}
+                    imageUrl={formData.imageUrl}
+                    cropBox={cropBox}
+                    itemTitle={formData.title}
+                    onMetadataGenerated={handleCaptionGenerated}
+                    showToast={showToast}
+                    required
+                    rows={4}
+                    placeholder="Provide details about the item's condition or where you left it. Avoid giving away hidden secrets (like wallet contents) so the owner can prove ownership..."
                   />
                 </div>
 
