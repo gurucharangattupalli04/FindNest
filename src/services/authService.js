@@ -5,9 +5,27 @@
 
 import { getFullApiUrl } from './apiConfig';
 
-const API_BASE = getFullApiUrl('/api/v1/auth');
+function getAuthApiBase() {
+  return getFullApiUrl('/api/v1/auth');
+}
 
-function formatErrorMessage(data, defaultMsg) {
+function parseResponseData(text) {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function formatErrorMessage(data, text, status, defaultMsg) {
+  // If response is HTML (e.g. Vercel 405 rewrite or cloud host 404/502 HTML error page)
+  if (status === 405 || (text && (text.includes('<!doctype') || text.includes('<html')))) {
+    return 'Backend server is not connected. The website requires the Render/FastAPI backend to be deployed and running.';
+  }
+  if (status === 502 || status === 503 || status === 504) {
+    return 'Backend server is waking up from sleep on Render. Please wait 30 seconds and try again.';
+  }
   if (!data) return defaultMsg;
   if (typeof data.detail === 'string') return data.detail;
   if (Array.isArray(data.detail)) {
@@ -22,18 +40,29 @@ export const authService = {
    * @param {Object} userData - { email, full_name, password, phone_number }
    */
   async register(userData) {
-    const response = await fetch(`${API_BASE}/register`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(userData),
-    });
+    const endpoint = `${getAuthApiBase()}/register`;
+    let response;
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(userData),
+      });
+    } catch (networkErr) {
+      throw new Error(
+        'Unable to reach backend server. Please verify your internet connection or check if the Render backend service is awake.'
+      );
+    }
 
-    const data = await response.json().catch(() => null);
+    const text = await response.text().catch(() => '');
+    const data = parseResponseData(text);
 
     if (!response.ok) {
-      throw new Error(formatErrorMessage(data, 'Registration failed. Please check your information.'));
+      throw new Error(
+        formatErrorMessage(data, text, response.status, 'Registration failed. Please check your information.')
+      );
     }
 
     return data;
@@ -44,18 +73,29 @@ export const authService = {
    * @param {Object} credentials - { email, password }
    */
   async login(credentials) {
-    const response = await fetch(`${API_BASE}/login`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(credentials),
-    });
+    const endpoint = `${getAuthApiBase()}/login`;
+    let response;
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(credentials),
+      });
+    } catch (networkErr) {
+      throw new Error(
+        'Unable to reach backend server. Please verify your internet connection or check if the Render backend service is awake.'
+      );
+    }
 
-    const data = await response.json().catch(() => null);
+    const text = await response.text().catch(() => '');
+    const data = parseResponseData(text);
 
     if (!response.ok) {
-      throw new Error(formatErrorMessage(data, 'Invalid email or password.'));
+      throw new Error(
+        formatErrorMessage(data, text, response.status, 'Invalid email or password.')
+      );
     }
 
     return data;
@@ -66,19 +106,29 @@ export const authService = {
    * @param {string} token - JWT bearer token
    */
   async getMe(token) {
-    const response = await fetch(`${API_BASE}/me`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-      },
-    });
+    const endpoint = `${getAuthApiBase()}/me`;
+    let response;
+    try {
+      response = await fetch(endpoint, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+    } catch (networkErr) {
+      throw new Error('Unable to reach backend server.');
+    }
 
-    const data = await response.json().catch(() => null);
+    const text = await response.text().catch(() => '');
+    const data = parseResponseData(text);
 
     if (!response.ok) {
-      throw new Error(formatErrorMessage(data, 'Session expired. Please log in again.'));
+      throw new Error(
+        formatErrorMessage(data, text, response.status, 'Session expired. Please log in again.')
+      );
     }
 
     return data;
   },
 };
+
