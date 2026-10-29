@@ -5,8 +5,8 @@
 
 import { getFullApiUrl, getImageUrl } from './apiConfig.js';
 
-const LOST_API = getFullApiUrl('/api/v1/lost-items');
-const FOUND_API = getFullApiUrl('/api/v1/found-items');
+const getLostApi = () => getFullApiUrl('/api/v1/lost-items');
+const getFoundApi = () => getFullApiUrl('/api/v1/found-items');
 
 function buildQueryString(params = {}) {
   const query = new URLSearchParams();
@@ -27,6 +27,36 @@ function formatErrorMessage(data, fallback) {
   }
   return fallback;
 }
+
+async function requestJson(url, options = {}, fallbackMsg = 'Failed to communicate with database server') {
+  let res;
+  try {
+    res = await fetch(url, options);
+  } catch (err) {
+    throw new Error('Unable to connect to backend database server. Please verify backend is running.');
+  }
+
+  const text = await res.text().catch(() => '');
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    // Non-JSON response
+  }
+
+  if (!res.ok) {
+    if (res.status === 405 || (text && (text.includes('<!doctype') || text.includes('<html')))) {
+      throw new Error('Backend database server is not reachable.');
+    }
+    if (res.status >= 502 && res.status <= 504) {
+      throw new Error('Backend server is waking up from sleep. Please wait 30 seconds.');
+    }
+    throw new Error(formatErrorMessage(data, fallbackMsg));
+  }
+
+  return data;
+}
+
 
 const CATEGORY_ACCENT_COLORS = {
   electronics: 'from-blue-500/20 to-indigo-500/10',
@@ -72,139 +102,122 @@ export function normalizeItem(rawItem, type) {
 
 export const itemsApi = {
   // -------------------------------------------------------------
+  // -------------------------------------------------------------
   // Lost Items CRUD
   // -------------------------------------------------------------
   async getLostItems(params = {}) {
-    const res = await fetch(`${LOST_API}${buildQueryString(params)}`);
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, 'Failed to fetch lost items'));
-    }
+    const data = await requestJson(`${getLostApi()}${buildQueryString(params)}`, {}, 'Failed to fetch lost items');
     const items = (data.items || []).map((i) => normalizeItem(i, 'LOST'));
     return { ...data, items };
   },
 
   async getLostItem(id) {
-    const res = await fetch(`${LOST_API}/${id}`);
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, `Lost item #${id} not found`));
-    }
+    const data = await requestJson(`${getLostApi()}/${id}`, {}, `Lost item #${id} not found`);
     return normalizeItem(data, 'LOST');
   },
 
   async createLostItem(itemData, token) {
-    const res = await fetch(LOST_API, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    const data = await requestJson(
+      getLostApi(),
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(itemData),
       },
-      body: JSON.stringify(itemData),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, 'Failed to create lost item report'));
-    }
+      'Failed to create lost item report'
+    );
     return normalizeItem(data, 'LOST');
   },
 
   async updateLostItem(id, itemData, token) {
-    const res = await fetch(`${LOST_API}/${id}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    const data = await requestJson(
+      `${getLostApi()}/${id}`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(itemData),
       },
-      body: JSON.stringify(itemData),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, `Failed to update lost item #${id}`));
-    }
+      `Failed to update lost item #${id}`
+    );
     return normalizeItem(data, 'LOST');
   },
 
   async deleteLostItem(id, token) {
-    const res = await fetch(`${LOST_API}/${id}`, {
-      method: 'DELETE',
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    return await requestJson(
+      `${getLostApi()}/${id}`,
+      {
+        method: 'DELETE',
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       },
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, `Failed to delete lost item #${id}`));
-    }
-    return data;
+      `Failed to delete lost item #${id}`
+    );
   },
 
   // -------------------------------------------------------------
   // Found Items CRUD
   // -------------------------------------------------------------
   async getFoundItems(params = {}) {
-    const res = await fetch(`${FOUND_API}${buildQueryString(params)}`);
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, 'Failed to fetch found items'));
-    }
+    const data = await requestJson(`${getFoundApi()}${buildQueryString(params)}`, {}, 'Failed to fetch found items');
     const items = (data.items || []).map((i) => normalizeItem(i, 'FOUND'));
     return { ...data, items };
   },
 
   async getFoundItem(id) {
-    const res = await fetch(`${FOUND_API}/${id}`);
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, `Found item #${id} not found`));
-    }
+    const data = await requestJson(`${getFoundApi()}/${id}`, {}, `Found item #${id} not found`);
     return normalizeItem(data, 'FOUND');
   },
 
   async createFoundItem(itemData, token) {
-    const res = await fetch(FOUND_API, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    const data = await requestJson(
+      getFoundApi(),
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(itemData),
       },
-      body: JSON.stringify(itemData),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, 'Failed to create found item report'));
-    }
+      'Failed to create found item report'
+    );
     return normalizeItem(data, 'FOUND');
   },
 
   async updateFoundItem(id, itemData, token) {
-    const res = await fetch(`${FOUND_API}/${id}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    const data = await requestJson(
+      `${getFoundApi()}/${id}`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(itemData),
       },
-      body: JSON.stringify(itemData),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, `Failed to update found item #${id}`));
-    }
+      `Failed to update found item #${id}`
+    );
     return normalizeItem(data, 'FOUND');
   },
 
   async deleteFoundItem(id, token) {
-    const res = await fetch(`${FOUND_API}/${id}`, {
-      method: 'DELETE',
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    return await requestJson(
+      `${getFoundApi()}/${id}`,
+      {
+        method: 'DELETE',
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       },
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, `Failed to delete found item #${id}`));
-    }
-    return data;
+      `Failed to delete found item #${id}`
+    );
   },
 
   // -------------------------------------------------------------
@@ -244,11 +257,11 @@ export const itemsApi = {
   // Step 8 Smart AI Matching Endpoints
   // -------------------------------------------------------------
   async getLostItemMatches(id, limit = 10) {
-    const res = await fetch(`${LOST_API}/${id}/matches?limit=${limit}`);
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, `Failed to load matches for lost item #${id}`));
-    }
+    const data = await requestJson(
+      `${getLostApi()}/${id}/matches?limit=${limit}`,
+      {},
+      `Failed to load matches for lost item #${id}`
+    );
     const matches = (data.matches || []).map((m) => ({
       ...m,
       matched_item: normalizeItem(m.matched_item, 'FOUND'),
@@ -257,11 +270,11 @@ export const itemsApi = {
   },
 
   async getFoundItemMatches(id, limit = 10) {
-    const res = await fetch(`${FOUND_API}/${id}/matches?limit=${limit}`);
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, `Failed to load matches for found item #${id}`));
-    }
+    const data = await requestJson(
+      `${getFoundApi()}/${id}/matches?limit=${limit}`,
+      {},
+      `Failed to load matches for found item #${id}`
+    );
     const matches = (data.matches || []).map((m) => ({
       ...m,
       matched_item: normalizeItem(m.matched_item, 'LOST'),
@@ -278,28 +291,27 @@ export const itemsApi = {
   // Authorized Contact Retrieval Endpoints
   // -------------------------------------------------------------
   async getLostItemContact(id, token) {
-    const res = await fetch(`${LOST_API}/${id}/contact`, {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    return await requestJson(
+      `${getLostApi()}/${id}/contact`,
+      {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       },
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, `Failed to fetch contact details for lost item #${id}`));
-    }
-    return data;
+      `Failed to fetch contact details for lost item #${id}`
+    );
   },
 
   async getFoundItemContact(id, token) {
-    const res = await fetch(`${FOUND_API}/${id}/contact`, {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    return await requestJson(
+      `${getFoundApi()}/${id}/contact`,
+      {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       },
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(formatErrorMessage(data, `Failed to fetch contact details for found item #${id}`));
-    }
-    return data;
+      `Failed to fetch contact details for found item #${id}`
+    );
   },
 };
+

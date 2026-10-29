@@ -5,7 +5,7 @@
 
 import { getFullApiUrl } from './apiConfig';
 
-const NOTIFICATIONS_API = getFullApiUrl('/api/v1/notifications');
+const getNotificationsApi = () => getFullApiUrl('/api/v1/notifications');
 
 function formatErrorMessage(data, fallback) {
   if (!data) return fallback;
@@ -29,7 +29,7 @@ export async function fetchNotifications({ unread_only = false, page = 1, limit 
   if (page) query.append('page', String(page));
   if (limit) query.append('limit', String(limit));
 
-  const url = `${NOTIFICATIONS_API}${query.toString() ? `?${query.toString()}` : ''}`;
+  const url = `${getNotificationsApi()}${query.toString() ? `?${query.toString()}` : ''}`;
   const response = await fetch(url, {
     method: 'GET',
     headers: {
@@ -52,7 +52,7 @@ export async function fetchNotifications({ unread_only = false, page = 1, limit 
 export async function fetchUnreadCount(token) {
   if (!token) return { unread_count: 0 };
 
-  const response = await fetch(`${NOTIFICATIONS_API}/unread-count`, {
+  const response = await fetch(`${getNotificationsApi()}/unread-count`, {
     method: 'GET',
     headers: {
       'Authorization': `Bearer ${token}`,
@@ -76,7 +76,7 @@ export async function markNotificationAsRead(id, token) {
     throw new Error('Authentication required.');
   }
 
-  const response = await fetch(`${NOTIFICATIONS_API}/${id}/read`, {
+  const response = await fetch(`${getNotificationsApi()}/${id}/read`, {
     method: 'PATCH',
     headers: {
       'Authorization': `Bearer ${token}`,
@@ -100,7 +100,7 @@ export async function markAllNotificationsAsRead(token) {
     throw new Error('Authentication required.');
   }
 
-  const response = await fetch(`${NOTIFICATIONS_API}/mark-all-read`, {
+  const response = await fetch(`${getNotificationsApi()}/mark-all-read`, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${token}`,
