@@ -22,3 +22,5 @@ services:
         sync: false
       - key: EMAIL_PROVIDER
         value: console
+      - key: PRELOAD_LOCAL_MODELS
+        value: "0"
