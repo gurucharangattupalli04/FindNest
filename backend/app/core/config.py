@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     
     # CORS Origins
     CORS_ORIGINS: List[str] = [
+        "https://findnest-ten.vercel.app",
+        "https://find-nest-jade.vercel.app",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:5174",
@@ -93,7 +95,7 @@ class Settings(BaseSettings):
     SMTP_USER: Optional[str] = None
     SMTP_PASSWORD: Optional[str] = None
     SMTP_TLS: bool = True
-    FRONTEND_URL: str = "https://find-nest-jade.vercel.app"
+    FRONTEND_URL: str = "https://findnest-ten.vercel.app"
 
     @property
     def SQLALCHEMY_DATABASE_URI(self) -> str:
