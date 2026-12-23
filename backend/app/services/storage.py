@@ -34,28 +34,15 @@ class StorageService:
         self._init_firebase()
 
     def _init_firebase(self):
-        """Initializes Firebase Admin SDK if credentials are provided."""
-        cred_path = settings.FIREBASE_CREDENTIALS_PATH
-        bucket_name = settings.FIREBASE_STORAGE_BUCKET
+        """Initializes Firebase Storage bucket via the shared Firebase Admin app."""
+        try:
+            from app.db.firebase import get_storage_bucket
 
-        if cred_path and os.path.exists(cred_path):
-            try:
-                import firebase_admin
-                from firebase_admin import credentials, storage
-
-                if not firebase_admin._apps:
-                    cred = credentials.Certificate(cred_path)
-                    firebase_admin.initialize_app(cred, {
-                        'storageBucket': bucket_name
-                    })
-                self.bucket = storage.bucket(bucket_name) if bucket_name else storage.bucket()
-                self.firebase_initialized = True
-                logger.info(f"Firebase Storage initialized successfully with bucket: {bucket_name}")
-            except Exception as e:
-                logger.warning(f"Failed to initialize Firebase Storage ({e}). Falling back to local storage.")
-                self.firebase_initialized = False
-        else:
-            logger.info("FIREBASE_CREDENTIALS_PATH not configured. Using local storage fallback.")
+            self.bucket = get_storage_bucket()
+            self.firebase_initialized = True
+            logger.info(f"Firebase Storage initialized successfully with bucket: {self.bucket.name}")
+        except Exception as e:
+            logger.warning(f"Failed to initialize Firebase Storage ({e}). Falling back to local storage.")
             self.firebase_initialized = False
 
     def validate_file(self, file: UploadFile, content: bytes) -> str:

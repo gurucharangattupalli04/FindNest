@@ -1,13 +1,13 @@
 """
-Authentication and database dependencies for FastAPI routes.
+Authentication and database dependencies for FastAPI routes (Cloud Firestore backend).
 """
-from typing import Generator, Optional
+from typing import Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.security import decode_access_token
+from app.db.repositories import user_repo
 from app.db.session import get_db
 from app.models.user import User
 
@@ -21,11 +21,11 @@ oauth2_scheme = OAuth2PasswordBearer(
 
 def get_current_user(
     token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
+    db=Depends(get_db),
 ) -> User:
     """
     Dependency that extracts the Bearer JWT token from the Authorization header,
-    verifies its signature and expiry, and loads the active user from PostgreSQL.
+    verifies its signature and expiry, and loads the active user from Cloud Firestore.
     Raises HTTP 401 Unauthorized if token is invalid, expired, or user not found.
     """
     credentials_exception = HTTPException(
@@ -47,7 +47,7 @@ def get_current_user(
     except (ValueError, TypeError):
         raise credentials_exception
 
-    user = db.query(User).filter(User.id == user_id).first()
+    user = user_repo.get_by_id(db, user_id)
     if not user:
         raise credentials_exception
 
@@ -70,7 +70,7 @@ oauth2_scheme_optional = OAuth2PasswordBearer(
 
 def get_optional_current_user(
     token: Optional[str] = Depends(oauth2_scheme_optional),
-    db: Session = Depends(get_db)
+    db=Depends(get_db),
 ) -> Optional[User]:
     """
     Optional authentication dependency.
@@ -94,7 +94,7 @@ def get_optional_current_user(
     except (ValueError, TypeError):
         return None
 
-    user = db.query(User).filter(User.id == user_id).first()
+    user = user_repo.get_by_id(db, user_id)
     if not user or not user.is_active:
         return None
 

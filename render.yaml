@@ -14,12 +14,20 @@ services:
         value: FindNest API
       - key: CORS_ORIGINS
         value: "*"
-      - key: DATABASE_URL
-        sync: false
+      - key: FIREBASE_PROJECT_ID
+        value: lostandfound-2fac3
+      - key: FIREBASE_STORAGE_BUCKET
+        value: lostandfound-2fac3.firebasestorage.app
+      - key: FIREBASE_CREDENTIALS_PATH
+        value: /etc/secrets/firebase-key.json
       - key: JWT_SECRET_KEY
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-2
+      - key: EMBEDDING_DIMENSIONS
+        value: "768"
       - key: EMAIL_PROVIDER
         value: console
       - key: PRELOAD_LOCAL_MODELS

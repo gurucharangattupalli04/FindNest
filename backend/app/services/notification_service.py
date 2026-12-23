@@ -1,19 +1,23 @@
 """
-Notification Service for FindNest.
+Notification Service for FindNest (Cloud Firestore backend).
 Orchestrates Smart Match detection, deduplication, In-App notification creation,
 and resilient transactional email dispatch for high-confidence matches (>= 75%).
 """
 import logging
 from typing import List, Optional
-from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.base import utc_now
+from app.db.repositories import (
+    found_item_repo,
+    lost_item_repo,
+    notification_repo,
+    user_repo,
+)
 from app.models.enums import ItemStatus
 from app.models.found_item import FoundItem
 from app.models.lost_item import LostItem
 from app.models.notification import Notification
-from app.models.user import User
 from app.services.email_service import email_service
 from app.services.matching_service import matching_service
 
@@ -27,14 +31,8 @@ class NotificationService:
         self.threshold = settings.NOTIFICATION_MATCH_THRESHOLD
 
     def process_and_notify_matches_for_lost_item(
-        self, db: Session, lost_item: LostItem
+        self, db, lost_item: LostItem
     ) -> List[Notification]:
-        """
-        Triggered when a LostItem is created or updated.
-        Scans against active FoundItems, evaluates hybrid matches,
-        filters by notification threshold (>= 75%), deduplicates,
-        and creates in-app notifications and dispatches emails.
-        """
         created_notifications: List[Notification] = []
         if lost_item.status != ItemStatus.ACTIVE:
             return created_notifications
@@ -62,11 +60,10 @@ class NotificationService:
             if not found_item_id:
                 continue
 
-            found_item = db.query(FoundItem).filter(FoundItem.id == found_item_id).first()
+            found_item = found_item_repo.get_by_id(db, int(found_item_id))
             if not found_item or found_item.status != ItemStatus.ACTIVE:
                 continue
 
-            # 1. Notify Lost Item Owner
             if lost_item.user_id:
                 notif = self._notify_user_of_match(
                     db=db,
@@ -80,7 +77,6 @@ class NotificationService:
                 if notif:
                     created_notifications.append(notif)
 
-            # 2. Notify Found Item Owner (if different user)
             if found_item.user_id and found_item.user_id != lost_item.user_id:
                 notif = self._notify_user_of_match(
                     db=db,
@@ -97,14 +93,8 @@ class NotificationService:
         return created_notifications
 
     def process_and_notify_matches_for_found_item(
-        self, db: Session, found_item: FoundItem
+        self, db, found_item: FoundItem
     ) -> List[Notification]:
-        """
-        Triggered when a FoundItem is created or updated.
-        Scans against active LostItems, evaluates hybrid matches,
-        filters by notification threshold (>= 75%), deduplicates,
-        and creates in-app notifications and dispatches emails.
-        """
         created_notifications: List[Notification] = []
         if found_item.status != ItemStatus.ACTIVE:
             return created_notifications
@@ -132,11 +122,10 @@ class NotificationService:
             if not lost_item_id:
                 continue
 
-            lost_item = db.query(LostItem).filter(LostItem.id == lost_item_id).first()
+            lost_item = lost_item_repo.get_by_id(db, int(lost_item_id))
             if not lost_item or lost_item.status != ItemStatus.ACTIVE:
                 continue
 
-            # 1. Notify Lost Item Owner
             if lost_item.user_id:
                 notif = self._notify_user_of_match(
                     db=db,
@@ -150,7 +139,6 @@ class NotificationService:
                 if notif:
                     created_notifications.append(notif)
 
-            # 2. Notify Found Item Owner (if different user)
             if found_item.user_id and found_item.user_id != lost_item.user_id:
                 notif = self._notify_user_of_match(
                     db=db,
@@ -168,27 +156,16 @@ class NotificationService:
 
     def _notify_user_of_match(
         self,
-        db: Session,
+        db,
         target_user_id: int,
-        user_role: str,  # "lost_owner" or "found_owner"
+        user_role: str,
         lost_item: LostItem,
         found_item: FoundItem,
         match_score: float,
         match_reasons: Optional[List[str]],
     ) -> Optional[Notification]:
-        """
-        Creates in-app Notification record in DB with deduplication check,
-        and dispatches email safely.
-        """
-        # Deduplication check: (target_user_id, lost_item.id, found_item.id)
-        existing = (
-            db.query(Notification)
-            .filter(
-                Notification.user_id == target_user_id,
-                Notification.related_lost_item_id == lost_item.id,
-                Notification.related_found_item_id == found_item.id,
-            )
-            .first()
+        existing = notification_repo.find_by_pair(
+            db, target_user_id, lost_item.id, found_item.id
         )
         if existing:
             logger.info(
@@ -219,8 +196,8 @@ class NotificationService:
             user_item_type = "found"
             matched_item = lost_item
 
-        # 1. Create In-App Notification
         notification = Notification(
+            id=0,
             user_id=target_user_id,
             notification_type="smart_match",
             title=title,
@@ -231,17 +208,13 @@ class NotificationService:
             is_read=False,
             email_sent=False,
         )
-        db.add(notification)
-        db.commit()
-        db.refresh(notification)
+        notification = notification_repo.create(db, notification)
 
-        # 2. Dispatch Email (Resilient & Non-Blocking)
         try:
-            target_user = db.query(User).filter(User.id == target_user_id).first()
+            target_user = user_repo.get_by_id(db, target_user_id)
             recipient_email = target_user.email if target_user else None
             recipient_name = target_user.full_name if target_user else None
 
-            # Fallback to contact info on the item if user object has no email
             if not recipient_email:
                 if user_role == "lost_owner":
                     recipient_email = lost_item.contact_email
@@ -286,8 +259,7 @@ class NotificationService:
                     notification.email_sent = False
                     notification.email_error = "Email provider dispatch failed"
 
-                db.commit()
-                db.refresh(notification)
+                notification_repo.save(db, notification)
 
         except Exception as exc:
             logger.error(
@@ -299,7 +271,7 @@ class NotificationService:
             try:
                 notification.email_sent = False
                 notification.email_error = str(exc)[:500]
-                db.commit()
+                notification_repo.save(db, notification)
             except Exception:
                 pass
 

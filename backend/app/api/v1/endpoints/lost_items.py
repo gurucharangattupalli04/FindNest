@@ -1,5 +1,5 @@
 """
-Lost Items CRUD API endpoints for FindNest.
+Lost Items CRUD API endpoints for FindNest (Cloud Firestore backend).
 Includes full creation, listing with multi-field search and pagination,
 individual retrieval, and owner-restricted updates and deletions.
 """
@@ -7,15 +7,13 @@ import logging
 import math
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_
-from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_optional_current_user
 from app.core.rate_limit import contact_rate_limiter
+from app.db.repositories import lost_item_repo, notification_repo
 from app.db.session import get_db
 from app.models.enums import ItemCategory, ItemStatus
 from app.models.lost_item import LostItem
-from app.models.notification import Notification
 from app.models.user import User
 from app.schemas.lost_item import (
     ItemContactResponse,
@@ -55,15 +53,15 @@ def _mask_lost_item(item: LostItem, viewer: Optional[User] = None) -> LostItemRe
 )
 def create_lost_item(
     item_in: LostItemCreate,
-    db: Session = Depends(get_db),
+    db=Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> LostItem:
-    # Use contact info from user profile if not explicitly provided in form
     contact_name = item_in.contact_name or current_user.full_name or "Community Member"
     contact_email = item_in.contact_email or current_user.email
     contact_phone = item_in.contact_phone or current_user.phone_number
 
     new_item = LostItem(
+        id=0,
         title=item_in.title.strip(),
         category=item_in.category,
         description=item_in.description.strip(),
@@ -84,12 +82,9 @@ def create_lost_item(
         user_id=current_user.id,
     )
 
-    db.add(new_item)
     embedding_service.generate_item_embedding(new_item)
-    db.commit()
-    db.refresh(new_item)
+    new_item = lost_item_repo.create(db, new_item)
 
-    # Process and notify smart matches asynchronously/safely
     try:
         notification_service.process_and_notify_matches_for_lost_item(db, new_item)
     except Exception as notif_err:
@@ -110,7 +105,7 @@ def create_lost_item(
     description="Public list of lost items with search, categorization, and pagination. Private contact details are redacted by default.",
 )
 def list_lost_items(
-    db: Session = Depends(get_db),
+    db=Depends(get_db),
     optional_user: Optional[User] = Depends(get_optional_current_user),
     search: Optional[str] = Query(None, description="Search across title, description, brand, color, location"),
     category: Optional[ItemCategory] = Query(None, description="Filter by category"),
@@ -120,42 +115,17 @@ def list_lost_items(
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
 ) -> PaginatedLostItemsResponse:
-    query = db.query(LostItem)
-
-    # Search keyword filtering across title, description, brand, color, and location
-    if search and search.strip():
-        term = f"%{search.strip()}%"
-        query = query.filter(
-            or_(
-                LostItem.title.ilike(term),
-                LostItem.description.ilike(term),
-                LostItem.brand.ilike(term),
-                LostItem.color.ilike(term),
-                LostItem.location.ilike(term),
-            )
-        )
-
-    # Exact and substring filters
-    if category:
-        query = query.filter(LostItem.category == category)
-    if location and location.strip():
-        query = query.filter(LostItem.location.ilike(f"%{location.strip()}%"))
-    if status:
-        query = query.filter(LostItem.status == status)
-    if user_id is not None:
-        query = query.filter(LostItem.user_id == user_id)
-
-    total = query.count()
-    pages = max(1, math.ceil(total / limit)) if total > 0 else 1
-
-    # Order newest first and paginate
-    items = (
-        query.order_by(LostItem.created_at.desc())
-        .offset((page - 1) * limit)
-        .limit(limit)
-        .all()
+    items, total = lost_item_repo.list_items(
+        db,
+        search=search,
+        category=category,
+        location=location,
+        status=status,
+        user_id=user_id,
+        page=page,
+        limit=limit,
     )
-
+    pages = max(1, math.ceil(total / limit)) if total > 0 else 1
     masked_items = [_mask_lost_item(i, optional_user) for i in items]
 
     return PaginatedLostItemsResponse(
@@ -175,10 +145,10 @@ def list_lost_items(
 )
 def get_lost_item(
     item_id: int,
-    db: Session = Depends(get_db),
+    db=Depends(get_db),
     optional_user: Optional[User] = Depends(get_optional_current_user),
 ) -> LostItemResponse:
-    item = db.query(LostItem).filter(LostItem.id == item_id).first()
+    item = lost_item_repo.get_by_id(db, item_id)
     if not item:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -195,38 +165,26 @@ def get_lost_item(
 )
 def get_lost_item_contact(
     item_id: int,
-    db: Session = Depends(get_db),
+    db=Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ItemContactResponse:
-    # 1. Enforce per-user sliding-window rate limit
     contact_rate_limiter.check_rate_limit(f"contact_user_{current_user.id}")
 
-    # 2. Verify target item exists
-    item = db.query(LostItem).filter(LostItem.id == item_id).first()
+    item = lost_item_repo.get_by_id(db, item_id)
     if not item:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Lost item with ID {item_id} was not found.",
         )
 
-    # 3. Object-level authorization check:
-    # Allowed: Item Owner, Platform Admin/Superuser, or Verified Matching Counterparty
     is_owner = item.user_id is not None and item.user_id == current_user.id
     is_admin = bool(getattr(current_user, "is_superuser", False))
     is_match_counterparty = False
 
     if not (is_owner or is_admin):
-        notif = (
-            db.query(Notification)
-            .filter(
-                Notification.user_id == current_user.id,
-                Notification.related_lost_item_id == item.id,
-                Notification.notification_type == "smart_match",
-            )
-            .first()
+        is_match_counterparty = notification_repo.has_smart_match_for_lost(
+            db, current_user.id, item.id
         )
-        if notif:
-            is_match_counterparty = True
 
     if not (is_owner or is_admin or is_match_counterparty):
         raise HTTPException(
@@ -253,17 +211,16 @@ def get_lost_item_contact(
 def update_lost_item(
     item_id: int,
     item_in: LostItemUpdate,
-    db: Session = Depends(get_db),
+    db=Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> LostItem:
-    item = db.query(LostItem).filter(LostItem.id == item_id).first()
+    item = lost_item_repo.get_by_id(db, item_id)
     if not item:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Lost item with ID {item_id} was not found.",
         )
 
-    # Ownership check: only the author can update
     if item.user_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -275,9 +232,7 @@ def update_lost_item(
         setattr(item, field, value)
 
     embedding_service.generate_item_embedding(item)
-    db.commit()
-    db.refresh(item)
-    return item
+    return lost_item_repo.save(db, item)
 
 
 @router.delete(
@@ -288,31 +243,25 @@ def update_lost_item(
 )
 def delete_lost_item(
     item_id: int,
-    db: Session = Depends(get_db),
+    db=Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
-    item = db.query(LostItem).filter(LostItem.id == item_id).first()
+    item = lost_item_repo.get_by_id(db, item_id)
     if not item:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Lost item with ID {item_id} was not found.",
         )
 
-    # Ownership check: only the author can delete
     if item.user_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have permission to delete this item.",
         )
 
-    # Explicitly nullify notification pointers to preserve notification history safely
-    db.query(Notification).filter(Notification.related_lost_item_id == item_id).update(
-        {"related_lost_item_id": None}, synchronize_session=False
-    )
-    db.delete(item)
-    db.commit()
+    notification_repo.nullify_lost_item(db, item_id)
+    lost_item_repo.delete(db, item_id)
     return {"message": "Lost item deleted successfully.", "id": item_id}
-
 
 
 @router.get(
@@ -324,9 +273,9 @@ def delete_lost_item(
 def get_lost_item_matches(
     item_id: int,
     limit: int = Query(10, ge=1, le=50, description="Maximum number of matches to return"),
-    db: Session = Depends(get_db),
+    db=Depends(get_db),
 ) -> ItemMatchesResponse:
-    item = db.query(LostItem).filter(LostItem.id == item_id).first()
+    item = lost_item_repo.get_by_id(db, item_id)
     if not item:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

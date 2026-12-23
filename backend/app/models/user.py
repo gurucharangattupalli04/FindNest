@@ -1,48 +1,62 @@
 """
-User SQLAlchemy ORM model for FindNest.
-Scalable for future authentication and community verification.
+User domain model for FindNest (stored in Cloud Firestore `users` collection).
 """
-from datetime import datetime
-from typing import List, Optional, TYPE_CHECKING
-from sqlalchemy import Boolean, DateTime, Integer, String
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from app.db.base import Base, utc_now
-
-if TYPE_CHECKING:
-    from app.models.lost_item import LostItem
-    from app.models.found_item import FoundItem
-    from app.models.notification import Notification
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+from app.db.base import utc_now
 
 
-class User(Base):
-    __tablename__ = "users"
+def _parse_dt(val: Any) -> datetime:
+    if isinstance(val, datetime):
+        return val if val.tzinfo else val.replace(tzinfo=timezone.utc)
+    if isinstance(val, str):
+        dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return utc_now()
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
-    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
-    full_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    phone_number: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
-    
-    # Scalability for future authentication (password hashing, sessions, tokens)
-    hashed_password: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
-    # Timestamps
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
-    )
+@dataclass
+class User:
+    id: int
+    email: str
+    full_name: Optional[str] = None
+    phone_number: Optional[str] = None
+    hashed_password: Optional[str] = None
+    is_active: bool = True
+    is_verified: bool = False
+    is_superuser: bool = False
+    created_at: datetime = field(default_factory=utc_now)
+    updated_at: datetime = field(default_factory=utc_now)
 
-    # Relationships
-    lost_items: Mapped[List["LostItem"]] = relationship(
-        "LostItem", back_populates="user", cascade="all, delete-orphan"
-    )
-    found_items: Mapped[List["FoundItem"]] = relationship(
-        "FoundItem", back_populates="user", cascade="all, delete-orphan"
-    )
-    notifications: Mapped[List["Notification"]] = relationship(
-        "Notification", back_populates="user", cascade="all, delete-orphan"
-    )
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "email": self.email,
+            "full_name": self.full_name,
+            "phone_number": self.phone_number,
+            "hashed_password": self.hashed_password,
+            "is_active": self.is_active,
+            "is_verified": self.is_verified,
+            "is_superuser": self.is_superuser,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "User":
+        return cls(
+            id=int(data["id"]),
+            email=data["email"],
+            full_name=data.get("full_name"),
+            phone_number=data.get("phone_number"),
+            hashed_password=data.get("hashed_password"),
+            is_active=bool(data.get("is_active", True)),
+            is_verified=bool(data.get("is_verified", False)),
+            is_superuser=bool(data.get("is_superuser", False)),
+            created_at=_parse_dt(data.get("created_at")),
+            updated_at=_parse_dt(data.get("updated_at")),
+        )
 
     def __repr__(self) -> str:
         return f"<User id={self.id} email={self.email} full_name={self.full_name}>"

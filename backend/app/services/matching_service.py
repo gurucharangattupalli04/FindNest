@@ -28,8 +28,7 @@ import logging
 import math
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple, Union
-from sqlalchemy.orm import Session
-
+from app.db.repositories import found_item_repo, lost_item_repo
 from app.models.enums import ItemCategory, ItemStatus
 from app.models.lost_item import LostItem
 from app.models.found_item import FoundItem
@@ -666,7 +665,7 @@ class MatchingService:
 
     def find_matches_for_lost_item(
         self,
-        db: Session,
+        db: Any,
         lost_item: LostItem,
         limit: int = 10,
     ) -> ItemMatchesResponse:
@@ -676,11 +675,7 @@ class MatchingService:
         Deterministic sort by (-final_score, -found_item.id).
         """
         # Only ACTIVE opposite-type items are considered
-        active_found_items = (
-            db.query(FoundItem)
-            .filter(FoundItem.status == ItemStatus.ACTIVE)
-            .all()
-        )
+        active_found_items = found_item_repo.list_active(db)
 
         total_analyzed = len(active_found_items)
         scored_matches: List[Tuple[float, int, ItemMatchResult]] = []
@@ -742,7 +737,7 @@ class MatchingService:
 
     def find_matches_for_found_item(
         self,
-        db: Session,
+        db: Any,
         found_item: FoundItem,
         limit: int = 10,
     ) -> ItemMatchesResponse:
@@ -752,11 +747,7 @@ class MatchingService:
         Deterministic sort by (-final_score, -lost_item.id).
         """
         # Only ACTIVE opposite-type items are considered
-        active_lost_items = (
-            db.query(LostItem)
-            .filter(LostItem.status == ItemStatus.ACTIVE)
-            .all()
-        )
+        active_lost_items = lost_item_repo.list_active(db)
 
         total_analyzed = len(active_lost_items)
         scored_matches: List[Tuple[float, int, ItemMatchResult]] = []

@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
 
     # Firebase Storage & Image Upload Settings
+    FIREBASE_PROJECT_ID: Optional[str] = None
     FIREBASE_CREDENTIALS_PATH: Optional[str] = None
     FIREBASE_STORAGE_BUCKET: Optional[str] = None
     MAX_UPLOAD_SIZE_MB: int = 5
@@ -76,8 +77,10 @@ class Settings(BaseSettings):
     IMAGE_EMBEDDING_DIMENSIONS: int = 512
     EMBEDDING_DEVICE: str = "cpu"
 
-    # Retained for environment variable compatibility (unused by local embedding pipeline)
+    # Gemini AI & Embedding Settings
     GEMINI_API_KEY: Optional[str] = None
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-2"
+    EMBEDDING_DIMENSIONS: int = 768
 
     # Smart Match Notification & Email Settings (Step 10)
     NOTIFICATION_MATCH_THRESHOLD: float = 75.0  # Only notify on high confidence matches (>= 75%)

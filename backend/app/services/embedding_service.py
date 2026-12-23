@@ -21,7 +21,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 from PIL import Image
 
-from sqlalchemy.orm import Session
+from app.db.repositories import found_item_repo, lost_item_repo
+from app.models.lost_item import LostItem
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -437,19 +438,19 @@ class EmbeddingService:
             }
             return None
 
-    def generate_and_store_embedding(self, db: Session, item: Any) -> Any:
+    def generate_and_store_embedding(self, db: Any, item: Any) -> Any:
         """
-        Computes local embedding for an item and immediately commits it to the database.
+        Computes local embedding for an item and immediately persists it to Cloud Firestore.
         Safe against any exceptions to prevent breaking item flows.
         """
         try:
             self.generate_item_embedding(item)
-            db.add(item)
-            db.commit()
-            db.refresh(item)
+            if isinstance(item, LostItem):
+                lost_item_repo.save(db, item)
+            else:
+                found_item_repo.save(db, item)
         except Exception as exc:
-            logger.warning(f"Error persisting local embedding to database: {exc}")
-            db.rollback()
+            logger.warning(f"Error persisting local embedding to Firestore: {exc}")
         return item
 
 

@@ -1,12 +1,20 @@
-"""Database setup, session management, and migrations package"""
-from app.db.base import Base
-from app.db.session import engine, SessionLocal, get_db
-from app.db.init_db import init_db
+"""Database package for FindNest (Cloud Firestore backend)."""
+from app.db.base import utc_now
+from app.db.firebase import (
+    check_firebase_connection,
+    get_firebase_app,
+    get_firestore_client,
+    get_storage_bucket,
+    next_id,
+)
+from app.db.session import get_db
 
 __all__ = [
-    "Base",
-    "engine",
-    "SessionLocal",
+    "utc_now",
+    "get_firebase_app",
+    "get_firestore_client",
+    "get_storage_bucket",
+    "check_firebase_connection",
+    "next_id",
     "get_db",
-    "init_db",
 ]

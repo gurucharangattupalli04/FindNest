@@ -1,26 +1,15 @@
 """
-Database initialization and table creation helper.
+Database initialization helper for FindNest (Cloud Firestore backend).
+Cloud Firestore is schemaless, so this verifies live connectivity on startup.
 """
 import logging
-from sqlalchemy.engine import Engine
-from app.db.base import Base
-from app.db.session import engine
+from app.db.firebase import get_firestore_client
 
 logger = logging.getLogger(__name__)
 
 
-def init_db(bind: Engine = None) -> None:
-    """
-    Initializes database tables defined in SQLAlchemy models.
-    Imports models to ensure their registration with Base.metadata before creation.
-    """
-    # Import all models so that Base.metadata knows about them
-    from app.models.user import User  # noqa: F401
-    from app.models.lost_item import LostItem  # noqa: F401
-    from app.models.found_item import FoundItem  # noqa: F401
-    from app.models.notification import Notification  # noqa: F401
-
-    target_engine = bind or engine
-    logger.info("Creating database tables using engine: %s", target_engine.url)
-    Base.metadata.create_all(bind=target_engine)
-    logger.info("Database tables created successfully.")
+def init_db() -> None:
+    """Verifies Cloud Firestore connectivity on application startup."""
+    client = get_firestore_client()
+    client.collection("_health").document("ping").get()
+    logger.info("Connected to Cloud Firestore successfully.")

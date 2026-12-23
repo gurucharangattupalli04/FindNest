@@ -46,14 +46,8 @@ async def root():
 
 
 def check_db_status() -> str:
-    try:
-        from sqlalchemy import text
-        from app.db.session import engine
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-        return "connected"
-    except Exception:
-        return "disconnected"
+    from app.db.firebase import check_firebase_connection
+    return check_firebase_connection()
 
 
 # Direct /api/health endpoint with real database status check
