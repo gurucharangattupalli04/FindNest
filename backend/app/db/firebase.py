@@ -2,6 +2,7 @@
 Firebase Admin SDK initialization and Cloud Firestore client for FindNest.
 Shares a single Firebase Admin app across Cloud Firestore and Firebase Storage.
 """
+import json
 import logging
 import os
 from pathlib import Path
@@ -16,21 +17,29 @@ _firestore_client = None
 
 
 def _resolve_credentials_path(raw_path: Optional[str]) -> Optional[Path]:
-    """Resolves a configured Firebase credentials path relative to BACKEND_DIR if needed."""
-    if not raw_path or not raw_path.strip():
-        return None
-    p = Path(raw_path.strip().strip('"').strip("'"))
-    if not p.is_absolute():
-        candidate = (BACKEND_DIR / p).resolve()
+    """Resolves a Firebase service account JSON path across local and Render secret locations."""
+    candidates = []
+    if raw_path and raw_path.strip():
+        p = Path(raw_path.strip().strip('"').strip("'"))
+        if p.is_absolute():
+            candidates.append(p)
+        else:
+            candidates.append((BACKEND_DIR / p).resolve())
+            candidates.append(p.resolve())
+    # Common defaults for local dev and Render Secret Files
+    candidates.append(Path("/etc/secrets/firebase-key.json"))
+    candidates.append((BACKEND_DIR / "firebase-key.json").resolve())
+
+    for candidate in candidates:
         if candidate.exists():
             return candidate
-    return p.resolve()
+    return None
 
 
 def get_firebase_app():
     """
     Initializes (once) and returns the Firebase Admin app instance.
-    Raises RuntimeError if FIREBASE_CREDENTIALS_PATH is missing or invalid.
+    Supports FIREBASE_CREDENTIALS_JSON env var or a service account JSON file path.
     """
     global _firebase_app
     if _firebase_app is not None:
@@ -43,18 +52,25 @@ def get_firebase_app():
         _firebase_app = firebase_admin.get_app()
         return _firebase_app
 
-    cred_path = _resolve_credentials_path(settings.FIREBASE_CREDENTIALS_PATH)
-    if not cred_path or not cred_path.exists():
-        raise RuntimeError(
-            "Firebase credentials not found. Set FIREBASE_CREDENTIALS_PATH in backend/.env "
-            f"to a valid service account JSON file (current value: {settings.FIREBASE_CREDENTIALS_PATH!r})."
-        )
-
     options = {}
     if settings.FIREBASE_STORAGE_BUCKET:
         options["storageBucket"] = settings.FIREBASE_STORAGE_BUCKET.strip()
 
-    cred = credentials.Certificate(str(cred_path))
+    cred_json = os.environ.get("FIREBASE_CREDENTIALS_JSON", "").strip()
+    if cred_json:
+        cred = credentials.Certificate(json.loads(cred_json))
+        logger.info("Firebase Admin SDK initializing from FIREBASE_CREDENTIALS_JSON env var.")
+    else:
+        cred_path = _resolve_credentials_path(settings.FIREBASE_CREDENTIALS_PATH)
+        if not cred_path:
+            raise RuntimeError(
+                "Firebase credentials not found. Checked FIREBASE_CREDENTIALS_PATH="
+                f"{settings.FIREBASE_CREDENTIALS_PATH!r}, /etc/secrets/firebase-key.json, "
+                f"and {BACKEND_DIR / 'firebase-key.json'}."
+            )
+        cred = credentials.Certificate(str(cred_path))
+        logger.info("Firebase Admin SDK initializing from file: %s", cred_path)
+
     _firebase_app = firebase_admin.initialize_app(cred, options or None)
     logger.info("Firebase Admin SDK initialized (bucket=%s).", settings.FIREBASE_STORAGE_BUCKET)
     return _firebase_app
