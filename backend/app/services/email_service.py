@@ -32,8 +32,8 @@ class EmailService:
         # If running on Render or if localhost was passed in cloud environment, use live Vercel URL
         if not url or "localhost" in url or "127.0.0.1" in url:
             if "RENDER" in os.environ:
-                return "https://find-nest-jade.vercel.app"
-        return url or "https://find-nest-jade.vercel.app"
+                return "https://findnest-ten.vercel.app"
+        return url or "https://findnest-ten.vercel.app"
 
     def send_smart_match_email(
         self,
