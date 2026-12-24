@@ -258,11 +258,11 @@ export function ReportFoundPage() {
                     <select
                       value={formData.category}
                       onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                      className="w-full bg-aurora-card border border-aurora-border rounded-xl px-3.5 py-2.5 text-xs text-aurora-text font-medium appearance-none focus:outline-none focus:border-aurora-accent focus:ring-2 focus:ring-aurora-accent/20 cursor-pointer"
+                      className="w-full bg-aurora-card border border-aurora-border rounded-xl px-3.5 py-2.5 text-xs text-aurora-text font-medium focus:outline-none focus:border-aurora-accent focus:ring-2 focus:ring-aurora-accent/20 cursor-pointer"
                     >
-                      {CATEGORIES.map((cat) => (
-                        <option key={cat.id} value={cat.id}>
-                          {cat.label}
+                      {CATEGORIES.filter((cat) => cat.id !== 'all').map((cat) => (
+                        <option key={cat.id} value={cat.id} className="bg-white text-slate-900">
+                          {cat.name || cat.label}
                         </option>
                       ))}
                     </select>
