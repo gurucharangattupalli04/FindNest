@@ -372,6 +372,22 @@ class EmbeddingService:
         Never throws on inference errors: records failure safely in ai_metadata and returns None.
         """
         try:
+            local_flag = os.environ.get("LOCAL_EMBEDDINGS_ENABLED", "").strip().lower()
+            is_cloud = os.environ.get("RENDER", "").strip().lower() in ("true", "1")
+            if local_flag in ("0", "false", "no") or (is_cloud and local_flag not in ("1", "true", "yes")):
+                item.embedding = None
+                existing_meta = getattr(item, "ai_metadata", None)
+                meta = dict(existing_meta) if isinstance(existing_meta, dict) else {}
+                meta.update({
+                    "status": "skipped",
+                    "reason": "local_embeddings_disabled_on_cloud" if is_cloud else "local_embeddings_disabled",
+                    "needs_reindex": True,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
+                item.ai_metadata = meta
+                logger.info("[EmbeddingService] Skipping local BGE/CLIP embedding generation (cloud/disabled).")
+                return None
+
             text_prompt = self.build_text_prompt(item)
             bge_vec = self.generate_text_embedding(text_prompt)
 
