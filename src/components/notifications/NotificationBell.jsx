@@ -67,8 +67,11 @@ export function NotificationBell({ onSelectNotification }) {
     setError(null);
     try {
       const unreadOnly = filterMode === 'unread';
-      const items = await fetchNotifications(token, 30, unreadOnly);
-      setNotifications(items);
+      const data = await fetchNotifications({ token, limit: 30, unread_only: unreadOnly });
+      setNotifications(Array.isArray(data) ? data : (data?.items || []));
+      if (typeof data?.unread_count === 'number') {
+        setUnreadCount(data.unread_count);
+      }
     } catch (err) {
       setError(err.message || 'Failed to load notifications.');
     } finally {
